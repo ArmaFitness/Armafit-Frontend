@@ -1,0 +1,85 @@
+@page "/register"
+@inherits AppComponent
+@inject NavigationManager Nav
+
+<PageTitle>Sign up · ArmaFit</PageTitle>
+
+<section class="card auth wide">
+    <h1>Create an account</h1>
+    <EditForm Model="form" OnValidSubmit="Submit" class="form">
+        <DataAnnotationsValidator />
+        <div class="field">
+            <label for="name">Full name</label>
+            <InputText id="name" autocomplete="name" @bind-Value="form.FullName" />
+            <ValidationMessage For="() => form.FullName" />
+        </div>
+        <div class="field">
+            <label for="email">Email</label>
+            <InputText id="email" type="email" autocomplete="email" @bind-Value="form.Email" />
+            <ValidationMessage For="() => form.Email" />
+        </div>
+        <div class="field">
+            <label for="password">Password (at least 6 characters)</label>
+            <InputText id="password" type="@(showPassword ? "text" : "password")" autocomplete="new-password" @bind-Value="form.Password" />
+            <ValidationMessage For="() => form.Password" />
+            <label class="check"><input type="checkbox" @bind="showPassword" /> Show password</label>
+        </div>
+        <fieldset class="field">
+            <legend>I am</legend>
+            <InputRadioGroup @bind-Value="form.Role">
+                <label class="check"><InputRadio Value="UserRole.Athlete" /> An athlete</label>
+                <label class="check"><InputRadio Value="UserRole.Trainer" /> A trainer</label>
+            </InputRadioGroup>
+        </fieldset>
+
+        <p class="muted full">The fields below are optional.</p>
+        <div class="field">
+            <label for="dob">Date of birth</label>
+            <InputDate id="dob" max="@DateTime.Today.ToString("yyyy-MM-dd")" @bind-Value="form.DateOfBirth" />
+            <ValidationMessage For="() => form.DateOfBirth" />
+        </div>
+        <fieldset class="field">
+            <legend>Sex</legend>
+            <InputRadioGroup @bind-Value="form.Sex">
+                @foreach (var sex in Enum.GetValues<BiologicalSex>())
+                {
+                    <label class="check"><InputRadio Value="(BiologicalSex?)sex" /> @sex.Label()</label>
+                }
+            </InputRadioGroup>
+        </fieldset>
+        <div class="field">
+            <label for="height">Height (cm)</label>
+            <InputNumber id="height" min="50" max="250" @bind-Value="form.HeightCm" />
+            <ValidationMessage For="() => form.HeightCm" />
+        </div>
+        <div class="field">
+            <label for="activity">Activity level</label>
+            <InputSelect id="activity" @bind-Value="form.ActivityLevel">
+                @foreach (var level in Enum.GetValues<ActivityLevel>())
+                {
+                    <option value="@level">@level.Label()</option>
+                }
+            </InputSelect>
+        </div>
+        <div class="full"><Alert Message="@Error" /></div>
+        <div class="actions full">
+            <button type="submit" class="btn btn-primary" disabled="@Busy">Sign up</button>
+        </div>
+    </EditForm>
+    <p class="muted">Already registered? <a href="login">Log in</a></p>
+</section>
+
+@code {
+    private readonly RegisterForm form = new();
+    private bool showPassword;
+
+    private async Task Submit()
+    {
+        var ok = await Run(async () =>
+        {
+            await Api.Post("api/auth/register", form);
+            await Api.Login(new LoginForm { Email = form.Email, Password = form.Password });
+        });
+        if (ok) Nav.NavigateTo("plans");
+    }
+}

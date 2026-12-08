@@ -1,0 +1,130 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject Api Api
+@inject NavigationManager Nav
+
+<header class="site-header">
+    <div class="container bar">
+        <a class="brand" href="">
+            <img src="img/logo.svg" alt="" width="36" height="36" />
+            <span>ArmaFit</span>
+        </a>
+        <button type="button" class="hamburger" aria-label="Menu" aria-controls="main-nav"
+                aria-expanded="@(menuOpen ? "true" : "false")" @onclick="() => menuOpen = !menuOpen">
+            <i class="bi @(menuOpen ? "bi-x-lg" : "bi-list")" aria-hidden="true"></i>
+        </button>
+        <nav id="main-nav" class="@(menuOpen ? "open" : null)" aria-label="Main" @onclick="() => menuOpen = false">
+            @if (Api.User is { } user)
+            {
+                @if (user.Role != UserRole.Admin)
+                {
+                    <NavLink href="plans"><i class="bi bi-journal-text" aria-hidden="true"></i> Plans</NavLink>
+                    <NavLink href="progress"><i class="bi bi-graph-up" aria-hidden="true"></i> Progress</NavLink>
+                    <NavLink href="connections">
+                        <i class="bi bi-people" aria-hidden="true"></i> @(user.Role == UserRole.Athlete ? "Trainers" : "Athletes")
+                    </NavLink>
+                }
+                <NavLink href="exercises"><i class="bi bi-lightning-charge" aria-hidden="true"></i> Exercises</NavLink>
+                @if (user.Role == UserRole.Admin)
+                {
+                    <NavLink href="users"><i class="bi bi-person-gear" aria-hidden="true"></i> Users</NavLink>
+                }
+                <span class="user-chip" title="@user.Email">
+                    <i class="bi bi-person-circle" aria-hidden="true"></i>
+                    <span class="user-name">@user.FullName</span>
+                    <small>@user.Role.Label()</small>
+                </span>
+                <button type="button" class="btn" @onclick="Api.Logout">
+                    <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Log out
+                </button>
+            }
+            else
+            {
+                <NavLink href="" Match="NavLinkMatch.All"><i class="bi bi-house" aria-hidden="true"></i> Home</NavLink>
+                <NavLink href="login"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Log in</NavLink>
+                <NavLink class="btn" href="register">Sign up</NavLink>
+            }
+        </nav>
+    </div>
+</header>
+
+<main class="container content">
+    @if (Allowed)
+    {
+        @Body
+    }
+</main>
+
+<footer class="site-footer">
+    <div class="container footer-grid">
+        <section>
+            <h2>ArmaFit</h2>
+            <p>Training plans for athletes and the trainers who coach them.</p>
+            <p class="footer-icons" aria-hidden="true">
+                <i class="bi bi-heart-pulse"></i> <i class="bi bi-trophy"></i> <i class="bi bi-stopwatch"></i>
+            </p>
+        </section>
+        <section>
+            <h2>Explore</h2>
+            <ul>
+                <li><a href="">Home</a></li>
+                <li><a href="exercises">Exercise catalog</a></li>
+                @if (Api.User is null)
+                {
+                    <li><a href="register">Create an account</a></li>
+                }
+            </ul>
+        </section>
+        <section>
+            <h2>Help</h2>
+            <ul>
+                <li>
+                    <button type="button" class="btn" @onclick="() => about = true">
+                        <i class="bi bi-question-circle" aria-hidden="true"></i> How ArmaFit works
+                    </button>
+                </li>
+                <li><a href="@(new Uri(Api.BaseAddress, "swagger"))" target="_blank" rel="noopener">API documentation</a></li>
+            </ul>
+        </section>
+    </div>
+    <div class="container">
+        <p class="copyright">&copy; @DateTime.Now.Year ArmaFit</p>
+    </div>
+</footer>
+
+@if (about)
+{
+    <Modal Title="How ArmaFit works" OnClose="() => about = false">
+        <ol class="steps">
+            <li><strong>Athletes</strong> create workout plans: a plan has workouts on weekdays, and each workout lists exercises with target sets, reps and weight.</li>
+            <li><strong>Athletes invite a trainer</strong> by email. Once the trainer accepts, they can view and edit that athlete's plans, history and progress.</li>
+            <li><strong>Log a workout</strong> after training to record the real weight and reps of every set.</li>
+            <li><strong>Track progress</strong>: the heaviest set of each session is charted per exercise.</li>
+        </ol>
+        <p class="muted">Your data is visible only to you and your active trainers.</p>
+        <div class="actions">
+            <button type="button" class="btn btn-primary" @onclick="() => about = false">Got it</button>
+        </div>
+    </Modal>
+}
+
+@code {
+    private bool menuOpen;
+    private bool about;
+
+    private bool Allowed =>
+        Api.User != null || Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] is "" or "login" or "register" or "not-found";
+
+    protected override void OnInitialized() => Api.Changed += Refresh;
+
+    // Runs on every navigation.
+    protected override void OnParametersSet()
+    {
+        menuOpen = false;
+        if (!Allowed) Nav.NavigateTo("login");
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Api.Changed -= Refresh;
+}

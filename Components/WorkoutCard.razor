@@ -1,0 +1,309 @@
+@inherits AppComponent
+
+<article class="card workout">
+    <div class="card-head">
+        <div>
+            <span class="badge">@Labels.DayName(Workout.DayNumber)</span>
+            <h2>@Workout.Name</h2>
+        </div>
+        <div>
+            <button type="button" class="icon-btn" aria-label="Edit workout @Workout.Name" title="Edit workout" @onclick="OnEdit">
+                <i class="bi bi-pencil" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-btn danger" aria-label="Delete workout @Workout.Name" title="Delete workout" @onclick="OnDelete">
+                <i class="bi bi-trash" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    @if (form is null && deleting is null && log is null)
+    {
+        <Alert Message="@Error" />
+    }
+    @if (notice != null)
+    {
+        <p class="alert success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i> @notice</p>
+    }
+
+    @if (items != null)
+    {
+        <ul class="rows">
+            @foreach (var item in items)
+            {
+                <li @key="item.Id">
+                    <div>
+                        <button type="button" class="link-btn" title="About this exercise" @onclick="() => info = item">
+                            @item.ExerciseName <i class="bi bi-info-circle" aria-hidden="true"></i>
+                        </button>
+                        <span class="muted">@Target(item)</span>
+                    </div>
+                    <div>
+                        <button type="button" class="icon-btn" aria-label="Edit @item.ExerciseName" title="Edit" @onclick="() => Open(item)">
+                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="icon-btn danger" aria-label="Remove @item.ExerciseName" title="Remove" @onclick="() => AskDelete(item)">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (items.Count == 0)
+        {
+            <p class="muted">No exercises yet.</p>
+        }
+    }
+    else if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+
+    <div class="card-actions">
+        <button type="button" class="btn btn-ghost" @onclick="() => Open(null)">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Exercise
+        </button>
+        @if (CanLog)
+        {
+            <button type="button" class="btn btn-primary" @onclick="OpenLog">
+                <i class="bi bi-check2-square" aria-hidden="true"></i> Log workout
+            </button>
+        }
+        <button type="button" class="btn btn-ghost" @onclick="OpenHistory">
+            <i class="bi bi-clock-history" aria-hidden="true"></i> History
+        </button>
+    </div>
+</article>
+
+@if (info != null)
+{
+    <Modal Title="@info.ExerciseName" OnClose="() => info = null">
+        <p>@(Catalog.FirstOrDefault(e => e.Id == info.ExerciseId)?.Description ?? "No description yet.")</p>
+        <p class="muted">Target: @Target(info)</p>
+    </Modal>
+}
+
+@if (form != null)
+{
+    <Modal Title="@(editing is null ? "Add exercise" : "Edit exercise")" OnClose="() => form = null">
+        <EditForm Model="form" OnValidSubmit="Save" class="form">
+            <DataAnnotationsValidator />
+            <div class="field full">
+                <label for="we-exercise">Exercise</label>
+                <InputSelect id="we-exercise" @bind-Value="form.ExerciseId">
+                    <option value="0">Choose…</option>
+                    @foreach (var exercise in Catalog)
+                    {
+                        <option value="@exercise.Id">@exercise.Name</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => form.ExerciseId" />
+            </div>
+            <div class="field">
+                <label for="we-sets">Sets</label>
+                <InputNumber id="we-sets" min="1" max="20" @bind-Value="form.Sets" />
+                <ValidationMessage For="() => form.Sets" />
+            </div>
+            <div class="field">
+                <label for="we-reps">Reps (optional)</label>
+                <InputNumber id="we-reps" min="1" max="100" @bind-Value="form.Reps" />
+                <ValidationMessage For="() => form.Reps" />
+            </div>
+            <div class="field">
+                <label for="we-weight">Weight, kg (optional)</label>
+                <InputNumber id="we-weight" min="0" max="1000" @bind-Value="form.WeightKg" />
+                <ValidationMessage For="() => form.WeightKg" />
+            </div>
+            <div class="field">
+                <label for="we-order">Order (optional)</label>
+                <InputNumber id="we-order" min="0" max="100" @bind-Value="form.OrderIndex" />
+                <ValidationMessage For="() => form.OrderIndex" />
+            </div>
+            <div class="full"><Alert Message="@Error" /></div>
+            <div class="actions full">
+                <button type="button" class="btn btn-ghost" @onclick="() => form = null">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@Busy">Save</button>
+            </div>
+        </EditForm>
+    </Modal>
+}
+
+@if (deleting != null)
+{
+    <ConfirmDelete Name="@deleting.ExerciseName" Error="@Error" Busy="Busy" OnConfirm="Delete" OnClose="() => deleting = null" />
+}
+
+@if (log != null)
+{
+    <Modal Title="@($"Log: {Workout.Name}")" OnClose="() => log = null">
+        <EditForm Model="log" OnValidSubmit="SaveLog" class="form">
+            <DataAnnotationsValidator />
+            <div class="full set-rows">
+                @foreach (var row in log.Sets)
+                {
+                    <fieldset class="set-row" @key="row">
+                        <legend>@row.ExerciseName, set @row.SetNumber</legend>
+                        <label>kg <input type="number" min="0" max="1000" step="any" required @bind="row.WeightKg" /></label>
+                        <label>reps <input type="number" min="1" max="200" required @bind="row.Reps" /></label>
+                        <button type="button" class="icon-btn danger" aria-label="Skip @row.ExerciseName set @row.SetNumber" title="Skip this set"
+                                disabled="@(log.Sets.Count == 1)" @onclick="() => log.Sets.Remove(row)">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </fieldset>
+                }
+            </div>
+            <div class="field full">
+                <label for="log-notes">Notes (optional)</label>
+                <InputTextArea id="log-notes" rows="3" @bind-Value="log.Notes" />
+                <ValidationMessage For="() => log.Notes" />
+            </div>
+            <div class="full"><Alert Message="@Error" /></div>
+            <div class="actions full">
+                <button type="button" class="btn btn-ghost" @onclick="() => log = null">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@Busy">Save log</button>
+            </div>
+        </EditForm>
+    </Modal>
+}
+
+@if (showHistory)
+{
+    <Modal Title="@($"History: {Workout.Name}")" OnClose="() => showHistory = false">
+        <Alert Message="@Error" />
+        @if (history is null)
+        {
+            @if (Error is null)
+            {
+                <p class="loading" role="status">Loading…</p>
+            }
+        }
+        else if (history.Items.Count == 0)
+        {
+            <p class="empty">Nothing logged yet.</p>
+        }
+        else
+        {
+            @foreach (var entry in history.Items)
+            {
+                <section class="log-entry">
+                    <h3>@entry.LoggedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</h3>
+                    <ul>
+                        @foreach (var group in entry.Sets.GroupBy(s => s.ExerciseId))
+                        {
+                            <li>
+                                <strong>@ExerciseName(group.Key):</strong>
+                                @string.Join(", ", group.OrderBy(s => s.SetNumber).Select(s => $"{s.WeightKg:0.##} kg × {s.Reps}"))
+                            </li>
+                        }
+                    </ul>
+                    <p class="muted">Volume: @entry.Sets.Sum(s => s.WeightKg * s.Reps).ToString("0.##") kg</p>
+                    @if (entry.Notes != null)
+                    {
+                        <p class="muted">“@entry.Notes”</p>
+                    }
+                </section>
+            }
+            @if (history.TotalCount > history.Items.Count)
+            {
+                <p class="muted">Showing the latest @history.Items.Count of @history.TotalCount.</p>
+            }
+        }
+    </Modal>
+}
+
+@code {
+    [Parameter, EditorRequired] public Plan Plan { get; set; } = default!;
+    [Parameter, EditorRequired] public Workout Workout { get; set; } = default!;
+    [Parameter, EditorRequired] public List<Exercise> Catalog { get; set; } = [];
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnDelete { get; set; }
+
+    private List<WorkoutExercise>? items;
+    private WorkoutExerciseForm? form;
+    private WorkoutExercise? editing, deleting, info;
+    private LogForm? log;
+    private bool showHistory;
+    private Paged<WorkoutLog>? history;
+    private string? notice;
+
+    private string Url => $"api/plans/{Plan.Id}/workouts/{Workout.Id}/exercises";
+    private bool CanLog => Api.User!.Role == UserRole.Athlete && Plan.AthleteId == Api.User.Id && items?.Count > 0;
+
+    protected override Task OnInitializedAsync() => Run(Load);
+
+    private async Task Load() =>
+        items = (await Api.Get<List<WorkoutExercise>>(Url)).OrderBy(i => i.OrderIndex ?? int.MaxValue).ThenBy(i => i.Id).ToList();
+
+    private static string Target(WorkoutExercise e) =>
+        $"{e.Sets} sets" + (e.Reps is null ? "" : $" × {e.Reps} reps") + (e.WeightKg is null ? "" : $" @ {e.WeightKg:0.##} kg");
+
+    private string ExerciseName(int id) => Catalog.FirstOrDefault(e => e.Id == id)?.Name ?? $"Exercise #{id}";
+
+    private void Open(WorkoutExercise? item)
+    {
+        Error = notice = null;
+        editing = item;
+        form = item is null
+            ? new WorkoutExerciseForm { OrderIndex = Math.Min((items?.Max(i => i.OrderIndex) ?? 0) + 1, 100) }
+            : new WorkoutExerciseForm { ExerciseId = item.ExerciseId, Sets = item.Sets, Reps = item.Reps, WeightKg = item.WeightKg, OrderIndex = item.OrderIndex };
+    }
+
+    private void AskDelete(WorkoutExercise item)
+    {
+        Error = notice = null;
+        deleting = item;
+    }
+
+    private async Task Save()
+    {
+        var ok = await Run(async () =>
+        {
+            if (editing is null) await Api.Post(Url, form!);
+            else await Api.Put($"{Url}/{editing.Id}", form!);
+            await Load();
+        });
+        if (ok) form = null;
+    }
+
+    private async Task Delete()
+    {
+        var ok = await Run(async () =>
+        {
+            await Api.Delete($"{Url}/{deleting!.Id}");
+            await Load();
+        });
+        if (ok) deleting = null;
+    }
+
+    // One row per planned set, prefilled with the targets.
+    private void OpenLog()
+    {
+        Error = notice = null;
+        log = new LogForm { WorkoutId = Workout.Id };
+        foreach (var item in items!)
+            for (var i = 0; i < item.Sets; i++)
+                log.Sets.Add(new LogSetRow
+                {
+                    ExerciseId = item.ExerciseId,
+                    ExerciseName = item.ExerciseName,
+                    // Set numbers must be unique per exercise, even if it is listed twice.
+                    SetNumber = log.Sets.Count(s => s.ExerciseId == item.ExerciseId) + 1,
+                    WeightKg = item.WeightKg ?? 0,
+                    Reps = item.Reps ?? 1,
+                });
+    }
+
+    private async Task SaveLog()
+    {
+        if (!await Run(() => Api.Post("api/workout-logs", log!))) return;
+        log = null;
+        notice = "Workout logged.";
+    }
+
+    private async Task OpenHistory()
+    {
+        notice = null;
+        history = null;
+        showHistory = true;
+        await Run(async () => history = await Api.Get<Paged<WorkoutLog>>($"api/workout-logs?workoutId={Workout.Id}&pageSize=10"));
+    }
+}

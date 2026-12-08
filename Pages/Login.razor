@@ -1,0 +1,43 @@
+@page "/login"
+@inherits AppComponent
+@inject NavigationManager Nav
+
+<PageTitle>Log in · ArmaFit</PageTitle>
+
+<section class="card auth">
+    <h1>Log in</h1>
+    <EditForm Model="form" OnValidSubmit="Submit" class="form">
+        <DataAnnotationsValidator />
+        <div class="field full">
+            <label for="email">Email</label>
+            <InputText id="email" type="email" autocomplete="email" @bind-Value="form.Email" />
+            <ValidationMessage For="() => form.Email" />
+        </div>
+        <div class="field full">
+            <label for="password">Password</label>
+            <InputText id="password" type="@(showPassword ? "text" : "password")" autocomplete="current-password" @bind-Value="form.Password" />
+            <ValidationMessage For="() => form.Password" />
+        </div>
+        <label class="check full"><input type="checkbox" @bind="showPassword" /> Show password</label>
+        <div class="full"><Alert Message="@Error" /></div>
+        <div class="actions full">
+            <button type="submit" class="btn btn-primary" disabled="@Busy">Log in</button>
+        </div>
+    </EditForm>
+    <p class="muted">No account yet? <a href="register">Sign up</a></p>
+    <details>
+        <summary>Demo accounts</summary>
+        <p class="muted">jonas@armafit.lt (athlete), tomas@armafit.lt (trainer), admin@armafit.lt (admin). Password: Password123!</p>
+    </details>
+</section>
+
+@code {
+    private readonly LoginForm form = new();
+    private bool showPassword;
+
+    private async Task Submit()
+    {
+        if (await Run(() => Api.Login(form)))
+            Nav.NavigateTo(Api.User!.Role == UserRole.Admin ? "exercises" : "plans");
+    }
+}

@@ -1,0 +1,66 @@
+@page "/users"
+@inherits AppComponent
+
+<PageTitle>Users · ArmaFit</PageTitle>
+
+<h1>Users</h1>
+<Alert Message="@Error" />
+
+@if (users is null)
+{
+    @if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+}
+else
+{
+    <div class="card table-wrap">
+        <table>
+            <thead>
+                <tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var user in users.Items)
+                {
+                    <tr @key="user.Id">
+                        <td>@user.FullName</td>
+                        <td>@user.Email</td>
+                        <td><span class="badge">@user.Role.Label()</span></td>
+                        <td><span class="badge @(user.IsActive ? "active" : "declined")">@(user.IsActive ? "Active" : "Blocked")</span></td>
+                        <td>
+                            @if (user.Id != Api.User!.Id)
+                            {
+                                <button type="button" class="btn @(user.IsActive ? "btn-danger" : "btn-ghost")" disabled="@Busy" @onclick="() => Toggle(user)">
+                                    @(user.IsActive ? "Block" : "Unblock")
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <Pager Page="users.Page" TotalPages="users.TotalPages" OnPage="GoTo" />
+}
+
+@code {
+    private Paged<User>? users;
+    private int page = 1;
+
+    protected override Task OnInitializedAsync() => Run(Load);
+
+    private async Task Load() => users = await Api.Get<Paged<User>>($"api/users?page={page}&pageSize=20");
+
+    private async Task GoTo(int number)
+    {
+        page = number;
+        await Run(Load);
+    }
+
+    private Task Toggle(User user) => Run(async () =>
+    {
+        await Api.Patch($"api/users/{user.Id}", new { isActive = !user.IsActive });
+        await Load();
+    });
+}

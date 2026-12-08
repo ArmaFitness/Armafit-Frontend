@@ -1,0 +1,18 @@
+<Modal Title="Please confirm" OnClose="OnClose">
+    <p>Delete <strong>@Name</strong>? This cannot be undone.</p>
+    <Alert Message="@Error" />
+    <div class="actions">
+        <button type="button" class="btn btn-ghost" @onclick="OnClose">Cancel</button>
+        <button type="button" class="btn btn-danger" disabled="@Busy" @onclick="OnConfirm">
+            <i class="bi bi-trash" aria-hidden="true"></i> Delete
+        </button>
+    </div>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+}

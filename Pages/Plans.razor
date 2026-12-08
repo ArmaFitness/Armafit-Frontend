@@ -1,0 +1,195 @@
+@page "/plans"
+@inherits AppComponent
+@inject NavigationManager Nav
+
+<PageTitle>Plans · ArmaFit</PageTitle>
+
+<div class="page-head">
+    <h1>Workout plans</h1>
+    <button type="button" class="btn btn-primary" @onclick="() => Open(null)">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> New plan
+    </button>
+</div>
+
+@if (IsTrainer)
+{
+    <div class="field toolbar">
+        <label for="filter">Athlete</label>
+        <select id="filter" @onchange="Filter">
+            <option value="">All athletes</option>
+            @foreach (var a in athletes)
+            {
+                <option value="@a.AthleteId" selected="@(a.AthleteId == AthleteId)">@a.AthleteName</option>
+            }
+        </select>
+    </div>
+}
+
+@if (form is null && deleting is null)
+{
+    <Alert Message="@Error" />
+}
+
+@if (plans is null)
+{
+    @if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+}
+else if (plans.Items.Count == 0)
+{
+    <p class="empty">No plans yet. Create the first one.</p>
+}
+else
+{
+    <div class="grid">
+        @foreach (var plan in plans.Items)
+        {
+            <article class="card" @key="plan.Id">
+                <h2><a href="plans/@plan.Id">@plan.Name</a></h2>
+                <p>@plan.Description</p>
+                <p class="muted">
+                    @if (IsTrainer)
+                    {
+                        <span><i class="bi bi-person" aria-hidden="true"></i> @AthleteName(plan.AthleteId) · </span>
+                    }
+                    <i class="bi bi-clock" aria-hidden="true"></i> Updated @plan.UpdatedAt.ToLocalTime().ToString("d MMM yyyy")
+                </p>
+                <div class="card-actions">
+                    <a class="btn btn-ghost" href="plans/@plan.Id">Open</a>
+                    <button type="button" class="icon-btn" aria-label="Edit @plan.Name" title="Edit" @onclick="() => Open(plan)">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="icon-btn danger" aria-label="Delete @plan.Name" title="Delete" @onclick="() => AskDelete(plan)">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </article>
+        }
+    </div>
+    <Pager Page="plans.Page" TotalPages="plans.TotalPages" OnPage="GoTo" />
+}
+
+@if (form != null)
+{
+    <Modal Title="@(editing is null ? "New plan" : "Edit plan")" OnClose="() => form = null">
+        <EditForm Model="form" OnValidSubmit="Save" class="form">
+            <DataAnnotationsValidator />
+            <div class="field full">
+                <label for="plan-name">Name</label>
+                <InputText id="plan-name" @bind-Value="form.Name" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+            <div class="field full">
+                <label for="plan-description">Description</label>
+                <InputTextArea id="plan-description" rows="4" @bind-Value="form.Description" />
+                <ValidationMessage For="() => form.Description" />
+            </div>
+            @if (IsTrainer && editing is null)
+            {
+                <div class="field full">
+                    <label for="plan-athlete">Athlete</label>
+                    <InputSelect id="plan-athlete" @bind-Value="form.AthleteId">
+                        <option value="0">Choose…</option>
+                        @foreach (var a in athletes)
+                        {
+                            <option value="@a.AthleteId">@a.AthleteName</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => form.AthleteId" />
+                    @if (athletes.Count == 0)
+                    {
+                        <small class="muted">No active athletes yet. Accept an invitation first.</small>
+                    }
+                </div>
+            }
+            <div class="full"><Alert Message="@Error" /></div>
+            <div class="actions full">
+                <button type="button" class="btn btn-ghost" @onclick="() => form = null">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@Busy">Save</button>
+            </div>
+        </EditForm>
+    </Modal>
+}
+
+@if (deleting != null)
+{
+    <ConfirmDelete Name="@deleting.Name" Error="@Error" Busy="Busy" OnConfirm="Delete" OnClose="() => deleting = null" />
+}
+
+@code {
+    [SupplyParameterFromQuery] public int? AthleteId { get; set; }
+
+    private Paged<Plan>? plans;
+    private List<Invitation> athletes = [];
+    private int page = 1;
+    private PlanForm? form;
+    private Plan? editing, deleting;
+
+    private bool IsTrainer => Api.User!.Role == UserRole.Trainer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsTrainer) await Run(async () => athletes = await Api.ActiveAthletes());
+    }
+
+    protected override Task OnParametersSetAsync() => GoTo(1);
+
+    private async Task GoTo(int number)
+    {
+        page = number;
+        await Run(Load);
+    }
+
+    private async Task Load()
+    {
+        var url = $"api/plans?page={page}&pageSize=12" + (AthleteId is null ? "" : $"&athleteId={AthleteId}");
+        plans = await Api.Get<Paged<Plan>>(url);
+    }
+
+    private void Filter(ChangeEventArgs e) => Nav.NavigateTo(Nav.GetUriWithQueryParameter(
+        "athleteId", int.TryParse(e.Value?.ToString(), out var id) ? id : (int?)null));
+
+    private string AthleteName(int id) => athletes.FirstOrDefault(a => a.AthleteId == id)?.AthleteName ?? $"Athlete #{id}";
+
+    private void Open(Plan? plan)
+    {
+        Error = null;
+        editing = plan;
+        form = new PlanForm
+        {
+            Name = plan?.Name ?? "",
+            Description = plan?.Description,
+            AthleteId = plan?.AthleteId ?? (IsTrainer ? AthleteId ?? 0 : Api.User!.Id),
+        };
+    }
+
+    private void AskDelete(Plan plan)
+    {
+        Error = null;
+        deleting = plan;
+    }
+
+    private async Task Save()
+    {
+        var ok = await Run(async () =>
+        {
+            if (editing is null) await Api.Post("api/plans", form!);
+            else await Api.Put($"api/plans/{editing.Id}", form!);
+            await Load();
+        });
+        if (ok) form = null;
+    }
+
+    private async Task Delete()
+    {
+        var ok = await Run(async () =>
+        {
+            await Api.Delete($"api/plans/{deleting!.Id}");
+            if (plans!.Items.Count == 1 && page > 1) page--;
+            await Load();
+        });
+        if (ok) deleting = null;
+    }
+}

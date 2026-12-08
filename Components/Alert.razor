@@ -1,0 +1,8 @@
+@if (Message != null)
+{
+    <p class="alert" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> @Message</p>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+}

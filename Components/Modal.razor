@@ -1,0 +1,26 @@
+@inject IJSRuntime JS
+
+<dialog @ref="dialog" aria-labelledby="@titleId" @onclose="OnClose">
+    <div class="modal-head">
+        <h2 id="@titleId">@Title</h2>
+        <button type="button" class="icon-btn" aria-label="Close" @onclick="OnClose">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+    </div>
+    <div class="modal-body">@ChildContent</div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly string titleId = $"modal-{Guid.NewGuid():N}";
+    private ElementReference dialog;
+
+    // Native <dialog>: focus trap and Esc come from the browser. The parent closes it by not rendering it.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("showDialog", dialog);
+    }
+}

@@ -1,0 +1,114 @@
+@page "/connections"
+@inherits AppComponent
+
+<PageTitle>@Title · ArmaFit</PageTitle>
+
+<h1>@Title</h1>
+
+@if (IsAthlete)
+{
+    <section class="card">
+        <h2>Invite a trainer</h2>
+        <EditForm Model="form" OnValidSubmit="Invite" class="form inline">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label for="trainer-email">Trainer's email</label>
+                <InputText id="trainer-email" type="email" placeholder="tomas@armafit.lt" @bind-Value="form.TrainerEmail" />
+                <ValidationMessage For="() => form.TrainerEmail" />
+            </div>
+            <button type="submit" class="btn btn-primary" disabled="@Busy">
+                <i class="bi bi-send" aria-hidden="true"></i> Send invitation
+            </button>
+        </EditForm>
+    </section>
+}
+
+<Alert Message="@Error" />
+@if (notice != null)
+{
+    <p class="alert success" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i> @notice</p>
+}
+
+@if (invitations is null)
+{
+    @if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+}
+else if (invitations.Items.Count == 0)
+{
+    <p class="empty">@(IsAthlete ? "You have not invited a trainer yet." : "No invitations yet. Athletes invite you by your email.")</p>
+}
+else
+{
+    <ul class="card rows">
+        @foreach (var invitation in invitations.Items)
+        {
+            <li @key="invitation.Id">
+                <div>
+                    <strong>@(IsAthlete ? invitation.TrainerName : invitation.AthleteName)</strong>
+                    <span class="muted">Invited @invitation.InvitedAt.ToLocalTime().ToString("d MMM yyyy")</span>
+                </div>
+                <div class="row-actions">
+                    <span class="badge @invitation.Status.ToString().ToLowerInvariant()">@invitation.Status.Label()</span>
+                    @if (!IsAthlete && invitation.Status == InvitationStatus.Pending)
+                    {
+                        <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="() => Accept(invitation)">Accept</button>
+                    }
+                    @if (!IsAthlete && invitation.Status == InvitationStatus.Active)
+                    {
+                        <a class="btn btn-ghost" href="plans?athleteId=@invitation.AthleteId">Plans</a>
+                        <a class="btn btn-ghost" href="progress?athleteId=@invitation.AthleteId">Progress</a>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+    <Pager Page="invitations.Page" TotalPages="invitations.TotalPages" OnPage="GoTo" />
+}
+
+@code {
+    private Paged<Invitation>? invitations;
+    private InviteForm form = new();
+    private int page = 1;
+    private string? notice;
+
+    private bool IsAthlete => Api.User!.Role == UserRole.Athlete;
+    private string Title => IsAthlete ? "My trainers" : "My athletes";
+
+    protected override Task OnInitializedAsync() => Run(Load);
+
+    private async Task Load() => invitations = await Api.Get<Paged<Invitation>>($"api/invitations?page={page}&pageSize=20");
+
+    private async Task GoTo(int number)
+    {
+        page = number;
+        await Run(Load);
+    }
+
+    private async Task Invite()
+    {
+        notice = null;
+        var ok = await Run(async () =>
+        {
+            await Api.Post("api/invitations", form);
+            page = 1;
+            await Load();
+        });
+        if (!ok) return;
+        notice = $"Invitation sent to {form.TrainerEmail}.";
+        form = new();
+    }
+
+    private async Task Accept(Invitation invitation)
+    {
+        notice = null;
+        var ok = await Run(async () =>
+        {
+            await Api.Post($"api/invitations/{invitation.Id}/accept");
+            await Load();
+        });
+        if (ok) notice = $"{invitation.AthleteName} is now your athlete.";
+    }
+}

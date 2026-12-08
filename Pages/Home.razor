@@ -1,0 +1,46 @@
+@page "/"
+@inject Api Api
+
+<PageTitle>ArmaFit</PageTitle>
+
+<section class="hero">
+    <div>
+        <h1>Train with a plan, see the progress</h1>
+        <p>Build weekly workouts, log every set and let your trainer fine-tune the numbers.</p>
+        <div class="actions start">
+            @if (Api.User is null)
+            {
+                <a class="btn btn-primary" href="register">Get started</a>
+                <a class="btn btn-ghost" href="login">Log in</a>
+            }
+            else if (Api.User.Role == UserRole.Admin)
+            {
+                <a class="btn btn-primary" href="exercises">Manage exercises</a>
+            }
+            else
+            {
+                <a class="btn btn-primary" href="plans">Open my plans</a>
+                <a class="btn btn-ghost" href="progress">See progress</a>
+            }
+        </div>
+    </div>
+    <img src="img/hero.svg" width="560" height="400" alt="A loaded barbell in front of a rising progress chart" />
+</section>
+
+<section class="grid features">
+    <article class="card feature">
+        <i class="bi bi-calendar-week" aria-hidden="true"></i>
+        <h2>Weekly plans</h2>
+        <p>Assign workouts to weekdays with target sets, reps and weight.</p>
+    </article>
+    <article class="card feature">
+        <i class="bi bi-people" aria-hidden="true"></i>
+        <h2>Coaching</h2>
+        <p>Invite a trainer by email and train together from the same plan.</p>
+    </article>
+    <article class="card feature">
+        <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+        <h2>Progress</h2>
+        <p>Every logged session adds a bar to your strength chart.</p>
+    </article>
+</section>

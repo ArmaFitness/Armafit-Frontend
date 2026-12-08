@@ -1,0 +1,132 @@
+@page "/plans/{Id:int}"
+@inherits AppComponent
+
+<PageTitle>@(plan?.Name ?? "Plan") · ArmaFit</PageTitle>
+
+<p><a href="plans"><i class="bi bi-arrow-left" aria-hidden="true"></i> All plans</a></p>
+
+<div class="page-head">
+    <h1>@(plan?.Name ?? "Plan")</h1>
+    @if (workouts != null)
+    {
+        <button type="button" class="btn btn-primary" @onclick="() => Open(null)">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Add workout
+        </button>
+    }
+</div>
+<p class="muted">@plan?.Description</p>
+
+@if (form is null && deleting is null)
+{
+    <Alert Message="@Error" />
+}
+
+@if (plan is null || workouts is null)
+{
+    @if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+}
+else if (workouts.Count == 0)
+{
+    <p class="empty">This plan has no workouts yet.</p>
+}
+else
+{
+    <div class="grid wide">
+        @foreach (var workout in workouts)
+        {
+            <WorkoutCard @key="workout.Id" Plan="plan" Workout="workout" Catalog="catalog"
+                         OnEdit="() => Open(workout)" OnDelete="() => AskDelete(workout)" />
+        }
+    </div>
+}
+
+@if (form != null)
+{
+    <Modal Title="@(editing is null ? "Add workout" : "Edit workout")" OnClose="() => form = null">
+        <EditForm Model="form" OnValidSubmit="Save" class="form">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label for="workout-name">Name</label>
+                <InputText id="workout-name" placeholder="e.g. Push" @bind-Value="form.Name" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+            <div class="field">
+                <label for="workout-day">Day</label>
+                <InputSelect id="workout-day" @bind-Value="form.DayNumber">
+                    @for (var day = 1; day <= 7; day++)
+                    {
+                        <option value="@day">@Labels.DayName(day)</option>
+                    }
+                </InputSelect>
+            </div>
+            <div class="full"><Alert Message="@Error" /></div>
+            <div class="actions full">
+                <button type="button" class="btn btn-ghost" @onclick="() => form = null">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@Busy">Save</button>
+            </div>
+        </EditForm>
+    </Modal>
+}
+
+@if (deleting != null)
+{
+    <ConfirmDelete Name="@deleting.Name" Error="@Error" Busy="Busy" OnConfirm="Delete" OnClose="() => deleting = null" />
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Plan? plan;
+    private List<Workout>? workouts;
+    private List<Exercise> catalog = [];
+    private WorkoutForm? form;
+    private Workout? editing, deleting;
+
+    protected override Task OnParametersSetAsync() => Run(async () =>
+    {
+        plan = await Api.Get<Plan>($"api/plans/{Id}");
+        // ponytail: the catalog is read as one page of 100, add paging if it outgrows that.
+        catalog = await Api.Get<List<Exercise>>("api/exercises?pageSize=100");
+        await Load();
+    });
+
+    private async Task Load() =>
+        workouts = (await Api.Get<List<Workout>>($"api/plans/{Id}/workouts")).OrderBy(w => w.DayNumber).ToList();
+
+    private void Open(Workout? workout)
+    {
+        Error = null;
+        editing = workout;
+        form = new WorkoutForm { Name = workout?.Name ?? "", DayNumber = workout?.DayNumber ?? 1 };
+    }
+
+    private void AskDelete(Workout workout)
+    {
+        Error = null;
+        deleting = workout;
+    }
+
+    private async Task Save()
+    {
+        var ok = await Run(async () =>
+        {
+            if (editing is null) await Api.Post($"api/plans/{Id}/workouts", form!);
+            else await Api.Put($"api/plans/{Id}/workouts/{editing.Id}", form!);
+            await Load();
+        });
+        if (ok) form = null;
+    }
+
+    private async Task Delete()
+    {
+        var ok = await Run(async () =>
+        {
+            await Api.Delete($"api/plans/{Id}/workouts/{deleting!.Id}");
+            await Load();
+        });
+        if (ok) deleting = null;
+    }
+}

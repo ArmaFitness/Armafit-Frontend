@@ -1,0 +1,91 @@
+@page "/progress"
+@inherits AppComponent
+@inject NavigationManager Nav
+
+<PageTitle>Progress · ArmaFit</PageTitle>
+
+<h1>Progress</h1>
+
+@if (IsTrainer)
+{
+    <div class="field toolbar">
+        <label for="athlete">Athlete</label>
+        <select id="athlete" @onchange="Pick">
+            <option value="">Choose…</option>
+            @foreach (var a in athletes)
+            {
+                <option value="@a.AthleteId" selected="@(a.AthleteId == AthleteId)">@a.AthleteName</option>
+            }
+        </select>
+    </div>
+}
+
+<Alert Message="@Error" />
+
+@if (IsTrainer && AthleteId is null)
+{
+    <p class="empty">Choose an athlete to see their progress.</p>
+}
+else if (progress is null)
+{
+    @if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+}
+else if (progress.Count == 0)
+{
+    <p class="empty">No workouts logged yet.</p>
+}
+else
+{
+    <p class="muted">Heaviest set per session (kg), last @Sessions sessions.</p>
+    <div class="grid wide">
+        @foreach (var exercise in progress)
+        {
+            var points = exercise.Points.TakeLast(Sessions).ToList();
+            var max = points.Max(p => p.MaxWeightKg);
+            <article class="card" @key="exercise.ExerciseId">
+                <h2>@exercise.ExerciseName</h2>
+                <ol class="chart">
+                    @foreach (var point in points)
+                    {
+                        var height = max == 0 ? 0 : point.MaxWeightKg / max * 100;
+                        <li title="Volume @point.VolumeKg.ToString("0.##") kg">
+                            <span>@point.MaxWeightKg.ToString("0.#")</span>
+                            <span class="track"><span class="bar" style="height: @height.ToString("0.#")%"></span></span>
+                            <span class="muted">@point.Date.ToLocalTime().ToString("d MMM")</span>
+                        </li>
+                    }
+                </ol>
+                <p class="muted"><i class="bi bi-trophy" aria-hidden="true"></i> Best: @exercise.Points.Max(p => p.MaxWeightKg).ToString("0.##") kg</p>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    private const int Sessions = 8;
+
+    [SupplyParameterFromQuery] public int? AthleteId { get; set; }
+
+    private List<ExerciseProgress>? progress;
+    private List<Invitation> athletes = [];
+
+    private bool IsTrainer => Api.User!.Role == UserRole.Trainer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsTrainer) await Run(async () => athletes = await Api.ActiveAthletes());
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        progress = null;
+        var id = IsTrainer ? AthleteId : Api.User!.Id;
+        if (id != null) await Run(async () => progress = await Api.Get<List<ExerciseProgress>>($"api/athletes/{id}/progress"));
+    }
+
+    private void Pick(ChangeEventArgs e) => Nav.NavigateTo(Nav.GetUriWithQueryParameter(
+        "athleteId", int.TryParse(e.Value?.ToString(), out var id) ? id : (int?)null));
+}

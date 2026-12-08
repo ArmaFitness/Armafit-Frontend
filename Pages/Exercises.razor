@@ -1,0 +1,147 @@
+@page "/exercises"
+@inherits AppComponent
+
+<PageTitle>Exercises · ArmaFit</PageTitle>
+
+<div class="page-head">
+    <h1>Exercise catalog</h1>
+    @if (IsAdmin)
+    {
+        <button type="button" class="btn btn-primary" @onclick="() => Open(null)">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> New exercise
+        </button>
+    }
+</div>
+
+<div class="field toolbar">
+    <label for="search">Search</label>
+    <input id="search" type="search" placeholder="e.g. squat" @bind="search" @bind:event="oninput" />
+</div>
+
+@if (form is null && deleting is null)
+{
+    <Alert Message="@Error" />
+}
+
+@if (exercises is null)
+{
+    @if (Error is null)
+    {
+        <p class="loading" role="status">Loading…</p>
+    }
+}
+else if (!Matches.Any())
+{
+    <p class="empty">No exercises found.</p>
+}
+else
+{
+    <div class="grid">
+        @foreach (var exercise in Matches)
+        {
+            <article class="card" @key="exercise.Id">
+                <h2>@exercise.Name</h2>
+                <p class="clamp">@exercise.Description</p>
+                <div class="card-actions">
+                    <button type="button" class="btn btn-ghost" @onclick="() => info = exercise">
+                        <i class="bi bi-info-circle" aria-hidden="true"></i> Details
+                    </button>
+                    @if (IsAdmin)
+                    {
+                        <button type="button" class="icon-btn" aria-label="Edit @exercise.Name" title="Edit" @onclick="() => Open(exercise)">
+                            <i class="bi bi-pencil" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="icon-btn danger" aria-label="Delete @exercise.Name" title="Delete" @onclick="() => AskDelete(exercise)">
+                            <i class="bi bi-trash" aria-hidden="true"></i>
+                        </button>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@if (info != null)
+{
+    <Modal Title="@info.Name" OnClose="() => info = null">
+        <p>@(info.Description ?? "No description yet.")</p>
+    </Modal>
+}
+
+@if (form != null)
+{
+    <Modal Title="@(editing is null ? "New exercise" : "Edit exercise")" OnClose="() => form = null">
+        <EditForm Model="form" OnValidSubmit="Save" class="form">
+            <DataAnnotationsValidator />
+            <div class="field full">
+                <label for="exercise-name">Name</label>
+                <InputText id="exercise-name" @bind-Value="form.Name" />
+                <ValidationMessage For="() => form.Name" />
+            </div>
+            <div class="field full">
+                <label for="exercise-description">Description</label>
+                <InputTextArea id="exercise-description" rows="4" @bind-Value="form.Description" />
+                <ValidationMessage For="() => form.Description" />
+            </div>
+            <div class="full"><Alert Message="@Error" /></div>
+            <div class="actions full">
+                <button type="button" class="btn btn-ghost" @onclick="() => form = null">Cancel</button>
+                <button type="submit" class="btn btn-primary" disabled="@Busy">Save</button>
+            </div>
+        </EditForm>
+    </Modal>
+}
+
+@if (deleting != null)
+{
+    <ConfirmDelete Name="@deleting.Name" Error="@Error" Busy="Busy" OnConfirm="Delete" OnClose="() => deleting = null" />
+}
+
+@code {
+    private List<Exercise>? exercises;
+    private string search = "";
+    private ExerciseForm? form;
+    private Exercise? editing, deleting, info;
+
+    private bool IsAdmin => Api.User!.Role == UserRole.Admin;
+    private IEnumerable<Exercise> Matches => exercises!.Where(e => e.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override Task OnInitializedAsync() => Run(Load);
+
+    // ponytail: the catalog is read as one page of 100 and searched here, add paging if it outgrows that.
+    private async Task Load() => exercises = await Api.Get<List<Exercise>>("api/exercises?pageSize=100");
+
+    private void Open(Exercise? exercise)
+    {
+        Error = null;
+        editing = exercise;
+        form = new ExerciseForm { Name = exercise?.Name ?? "", Description = exercise?.Description };
+    }
+
+    private void AskDelete(Exercise exercise)
+    {
+        Error = null;
+        deleting = exercise;
+    }
+
+    private async Task Save()
+    {
+        var ok = await Run(async () =>
+        {
+            if (editing is null) await Api.Post("api/exercises", form!);
+            else await Api.Put($"api/exercises/{editing.Id}", form!);
+            await Load();
+        });
+        if (ok) form = null;
+    }
+
+    private async Task Delete()
+    {
+        var ok = await Run(async () =>
+        {
+            await Api.Delete($"api/exercises/{deleting!.Id}");
+            await Load();
+        });
+        if (ok) deleting = null;
+    }
+}
