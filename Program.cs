@@ -10,7 +10,8 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-var apiUrl = builder.Configuration["ApiUrl"] ?? throw new InvalidOperationException("ApiUrl is not configured.");
+// Development points at the separately running API (appsettings.Development.json); in production the API serves this app, so same origin.
+var apiUrl = builder.Configuration["ApiUrl"] ?? builder.HostEnvironment.BaseAddress;
 builder.Services.AddSingleton(new HttpClient { BaseAddress = new Uri(apiUrl) });
 builder.Services.AddSingleton<Api>();
 
